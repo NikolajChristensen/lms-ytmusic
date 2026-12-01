@@ -2670,6 +2670,19 @@ def stream_audio(video_id, _replacing=None):
             yield from stream_audio(rep, _replacing=video_id)
 
 
+def _stream_state(video_id):
+    """'data' once audio for video_id is on disk, 'failed' once its download
+    has ended without any, else 'waiting'."""
+    tmp_path, done_path = _prefetch_paths(video_id)
+    for p in (done_path, tmp_path):
+        if os.path.exists(p) and os.path.getsize(p) > 0:
+            return "data"
+    with _prefetch_lock:
+        if video_id in _prefetch_started:
+            return "waiting"
+    return "failed"
+
+
 class _Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -3034,7 +3047,16 @@ class _Handler(BaseHTTPRequestHandler):
                 cached = get_prefetched_path(vid)
                 if not cached:
                     start_prefetch(vid, urgent=True)
-                # Send HTTP headers immediately — don't make LMS wait for yt-dlp to start
+                # Give the download a few seconds to deliver audio or fail. A
+                # track YouTube won't serve gets a real error status, which
+                # makes LMS skip it; once headers are out it can't be told.
+                answer_by = time.time() + 20
+                while _stream_state(vid) == "waiting" and time.time() < answer_by:
+                    time.sleep(0.1)
+                if _stream_state(vid) == "failed":
+                    logging.warning("Stream %s unavailable - answering 404 so LMS skips it", vid)
+                    return self._error("Track unavailable", 404)
+                # Slow start: send HTTP headers now rather than keep LMS waiting
                 # For a seek into a track that is still downloading, start at
                 # the requested offset; the loop below waits for the download
                 # (which runs far faster than real time) to get there. The
@@ -3056,9 +3078,7 @@ class _Handler(BaseHTTPRequestHandler):
                 # not to the stream itself (a long song should stream indefinitely)
                 first_byte_deadline = time.time() + 60
                 while time.time() < first_byte_deadline:
-                    if os.path.exists(done_path) and os.path.getsize(done_path) > 0:
-                        break
-                    if os.path.exists(tmp_path) and os.path.getsize(tmp_path) > 0:
+                    if _stream_state(vid) != "waiting":
                         break
                     time.sleep(0.1)
                 sz = os.path.getsize(tmp_path) if os.path.exists(tmp_path) else 0
