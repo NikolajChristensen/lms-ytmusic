@@ -20,6 +20,26 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.4
+
+- **YouTube URLs without a subdomain** — links such as `https://youtube.com/playlist?list=OLAK5uy_...` are now recognised, so they no longer need `www.`, `m.` or `music.` added in front before LMS will pass them to the plugin
+
+> **Tip:** If playback suddenly stops working, first click **Update yt-dlp** in **Settings → Advanced → YouTube Music**. YouTube changes its bot checks often and a current yt-dlp is usually the fix.
+
+## What's New in 1.5.3
+
+- **Touchscreen tap-to-play fixed** — On Jivelite/piCorePlayer touchscreens (SB Touch, SB Radio), tapping a search result now plays it immediately; previously it would spin forever and require a hold + Play instead
+- **Play all on artist song lists** — "Play all" on an artist's Top Songs or other song sections now works correctly
+- **Hold menu on artist song sections** — Holding "Top songs", "Videos" or "Live performances" on an artist page now shows the Play / Add / Play next menu, same as albums and playlists
+
+## What's New in 1.5.2
+
+- **Full playlist support** — Saved playlists with more than 100 tracks now load completely (previously capped at ~100)
+- **Go to artist / Go to album** — Track context menu now has shortcuts to browse an artist's or album's full catalogue
+- **Better section headers** — Fixed display of section names in Home/Browse views that were showing blank or incorrect titles
+- **Windows: Node.js 22+ required** — Explicitly documented; older Node versions caused proxy startup failures
+- **Library sort order** — Artist and album library lists are now sorted alphabetically, ignoring "The" and accents
+
 ## What's New in 1.5.0
 
 - **Recent search history** — Search remembers your last 50 searches; open Search to see them, or remove individual entries from within
@@ -52,6 +72,7 @@ accordance with YouTube's Terms of Service.
 - Python 3.9+
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp)
 - ffmpeg
+- [Node.js](https://nodejs.org/) 22 or newer
 - `libio-socket-ssl-perl` (Perl SSL support)
 
 On Raspberry Pi OS / Debian:
@@ -91,6 +112,10 @@ Getting Python detected correctly by LMS on Windows requires installing Python s
 
 After installation, verify in a CMD terminal (Run as Administrator) that both `py.exe --version` and `python.exe --version` return the same Python version. Then restart LMS and use the **Download yt-dlp** button in **Settings → Advanced → YouTube Music**.
 
+**Node.js:** install Node.js 22 or newer from [nodejs.org](https://nodejs.org/) (the default install location is detected automatically).
+
+**ffmpeg:** if the settings page shows "FFMPEG NOT FOUND", download a full build (for example the "release full" zip from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/)), extract it to a folder such as `C:\Program Files\ffmpeg`, and add its `bin` folder to the system `PATH` (Advanced System Properties → Environment Variables). Restart LMS afterwards. If something is still not found, enter the full path in **Path Overrides** (see Configuration below).
+
 > **Note:** If the Download button shows a "Failed to fetch" error, manually download `yt-dlp.exe` from the [yt-dlp releases page](https://github.com/yt-dlp/yt-dlp/releases) and place it in `C:\ProgramData\Lyrion\Cache\InstalledPlugins\Plugins\YouTubeMusic\Bin\`
 
 ### Ubuntu/Debian notes
@@ -127,6 +152,8 @@ https://raw.githubusercontent.com/schmij97/lms-ytmusic/main/repo.xml
 
 ## Manual installation (fallback)
 
+> **Note:** The repository installation method above is strongly recommended. Installing manually (by copying files) means LMS won't manage the plugin — future updates will not appear in the GUI and you'll need to repeat the manual process each time.
+
 If you can't use the repository method, download the latest release ZIP
 from the [Releases page](https://github.com/schmij97/lms-ytmusic/releases)
 and extract it directly into your LMS plugins directory:
@@ -134,7 +161,7 @@ and extract it directly into your LMS plugins directory:
 ```bash
 unzip YouTubeMusic-X.Y.Z.zip
 sudo cp -r Plugins/YouTubeMusic /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/
-sudo chown -R squeezeboxserver /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/YouTubeMusic
+sudo chown -R squeezeboxserver:nogroup /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/YouTubeMusic
 sudo systemctl restart logitechmediaserver
 ```
 
@@ -147,6 +174,8 @@ sudo nano /var/lib/squeezeboxserver/prefs/plugin/state.prefs
 
 Add a line `YouTubeMusic: enabled` right after the `---` at the top, save,
 and restart LMS again.
+
+**Switching from manual to repo install:** If you previously installed manually and updates aren't appearing in the GUI, reinstall through the repo to fix it: uncheck the plugin in Manage Plugins, apply, restart, then reinstall from the repo listing.
 
 ## Configuration
 
@@ -190,6 +219,11 @@ reliably playable by hardware decoders.
 **Wrong song plays after selecting one from search/browse.** This was a
 bug in earlier versions related to non-deterministic search ordering;
 should not occur in 1.1.0+. If it does, file an issue.
+
+**Playback fails, or YouTube says it wants to confirm you're not a bot.**
+First click **Update yt-dlp** in **Settings → Advanced → YouTube Music**.
+YouTube changes its bot checks often, and an out-of-date yt-dlp is the most
+common cause. After updating, play a track again; no LMS restart is needed.
 
 **"yt-dlp not found."** Confirm it's in your PATH: `which yt-dlp`. If
 not, reinstall: `sudo pip3 install yt-dlp --break-system-packages`.
