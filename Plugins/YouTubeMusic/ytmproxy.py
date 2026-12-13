@@ -281,9 +281,13 @@ def _cache_get(key):
 _STABLE = {}
 _STABLE_TTL = 600  # seconds
 
+# History is the exception: it changes whenever something is played, and you
+# open it to see what just played, so it is held for a minute only.
+_STABLE_TTLS = {"history": 60}
+
 def _stable(key, fetch):
     entry = _STABLE.get(key)
-    if entry and (time.time() - entry[0]) < _STABLE_TTL:
+    if entry and (time.time() - entry[0]) < _STABLE_TTLS.get(key, _STABLE_TTL):
         return entry[1]
     value = fetch()
     if isinstance(value, dict) and not value.get("error"):
