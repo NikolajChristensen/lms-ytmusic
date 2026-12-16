@@ -3054,7 +3054,15 @@ class _Handler(BaseHTTPRequestHandler):
                 # Give the download a few seconds to deliver audio or fail. A
                 # track YouTube won't serve gets a real error status, which
                 # makes LMS skip it; once headers are out it can't be told.
-                answer_by = time.time() + 20
+                # LMS gives up on a stream whose response headers take longer
+                # than its remotestreamtimeout (15 s by default) and drops the
+                # track, so the plugin passes how long to hold the answer back
+                # (?wait=SECONDS). Past that, headers go out as before.
+                try:
+                    hold = max(0.0, min(20.0, float(p("wait", "12"))))
+                except ValueError:
+                    hold = 12.0
+                answer_by = time.time() + hold
                 while _stream_state(vid) == "waiting" and time.time() < answer_by:
                     time.sleep(0.1)
                 if _stream_state(vid) == "failed":
