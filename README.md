@@ -20,6 +20,21 @@ accordance with YouTube's Terms of Service.
 > working if Google changes that API without notice. See
 > [If the API changes](#if-the-api-changes) below for how to fix it.
 
+## What's New in 1.5.7
+
+- **No more silent playback after a restart** — if the plugin asked the proxy which audio format it serves before the proxy was ready (common on a slow Raspberry Pi or piCorePlayer), it stayed on MP3 until LMS was restarted again, even though the proxy was serving FLAC. It now keeps retrying for about a minute
+- **Cleaner proxy start-up** — a harmless "name '_find_ffmpeg' is not defined" warning at start-up is gone
+
+## What's New in 1.5.6
+
+- **Unavailable tracks are skipped** — when YouTube won't serve a track (removed, region-blocked, or yt-dlp can't extract it), LMS now skips to the next track instead of playing the track's whole length as silence. A track that is only slow to start still plays: the proxy holds its answer back for less than LMS's own *Remote stream timeout* (Settings → Advanced → Network), so LMS never gives up on it
+- **Windows: Node.js found in its default location** — the default install folders (`C:\Program Files\nodejs`) were mistyped in the plugin and never matched
+- **Fewer double downloads** — a track that is slow to start no longer triggers a second, competing download of the same file
+
+## What's New in 1.5.5
+
+- **Pasted playlist links now play** — a link to a regular playlist, such as `https://youtube.com/playlist?list=PL...`, loads the whole playlist into your queue. Before this, only album links (`list=OLAK5uy_...`) worked and a regular playlist link produced an empty queue. A `watch?v=...&list=...` link still plays just that one video.
+
 ## What's New in 1.5.4
 
 - **YouTube URLs without a subdomain** — links such as `https://youtube.com/playlist?list=OLAK5uy_...` are now recognised, so they no longer need `www.`, `m.` or `music.` added in front before LMS will pass them to the plugin
