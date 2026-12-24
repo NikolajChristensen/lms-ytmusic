@@ -2271,9 +2271,21 @@ def _get_ydl():
                 _ydl_instance = None
     return _ydl_instance
 
+class _VideoGone(Exception):
+    """YouTube says outright that the video can't be played by anyone."""
+
+
+# Only wording that is final. "This video is not available", "try again later"
+# and sign-in prompts can be yt-dlp's or the client's fault, so those still get
+# a second try with the yt-dlp subprocess.
+_GONE_RE = re.compile(r"This video is unavailable|Private video|"
+                      r"This video has been removed|account associated with this video has been terminated")
+
+
 def _get_audio_url(video_id):
     """Extract the audio format with the persistent YoutubeDL. Returns its
-    (url, http_headers, available_at), or (None, None, None)."""
+    (url, http_headers, available_at), or (None, None, None). Raises
+    _VideoGone when trying another way is pointless."""
     try:
         ydl = _get_ydl()
         if ydl is None:
@@ -2288,6 +2300,8 @@ def _get_audio_url(video_id):
         return fmt.get('url'), fmt.get('http_headers'), fmt.get('available_at')
     except Exception as e:
         logging.warning("YDL extract failed for %s: %s", video_id, e)
+        if _GONE_RE.search(str(e)) and "try again later" not in str(e):
+            raise _VideoGone(video_id)
         return None, None, None
 
 def _compile_ytdlp_bytecode():
@@ -2571,8 +2585,12 @@ def stream_audio(video_id, _replacing=None):
     if urgent:
         with _urgent_extracting_lock:
             _urgent_extracting.add(video_id)
+    gone = False
     try:
         audio_url, audio_headers, available_at = _get_audio_url(video_id)
+    except _VideoGone:
+        audio_url = audio_headers = available_at = None
+        gone = True
     finally:
         if urgent:
             with _urgent_extracting_lock:
@@ -2601,27 +2619,26 @@ def stream_audio(video_id, _replacing=None):
     # Seconds of audio the CDN URL says the track has (its dur= parameter), so
     # a download that ends early can be told apart from a finished one.
     expected = _url_duration(audio_url)
-    # Not on ARM: ffmpeg fetching the CDN directly used to hang there, and the
-    # in-process fetcher that replaced it hasn't been tried on ARM yet. URLs
-    # without clen= (e.g. HLS manifests) go to the subprocess too.
-    import platform as _platform
-    _is_arm = _platform.machine().startswith(("arm", "aarch"))
-    if audio_url and _url_length(audio_url) and not _is_arm:
+    # URLs without clen= (e.g. HLS manifests) go to the subprocess.
+    if audio_url and _url_length(audio_url):
         if (yield from _stream_direct(video_id, audio_url, audio_headers or {},
                                       available_at, ffmpeg_cmd, expected)):
             return
         logging.warning("Direct download produced 0 bytes for %s, falling back to subprocess", video_id)
-    if _ydl_available is not False:
+    if gone:
+        logging.warning("%s is gone from YouTube, not retrying", video_id)
+    elif _ydl_available is not False:
         logging.warning("Persistent YDL failed for %s, falling back to subprocess", video_id)
     else:
         logging.info("Persistent YDL not available for %s, using subprocess", video_id)
-    logging.info("Streaming videoId=%s", video_id)
+    if not gone:
+        logging.info("Streaming videoId=%s", video_id)
 
     # yt-dlp can also stop part-way (a chunk that keeps failing) and exit with
     # an error while ffmpeg finishes normally. As above, carry on from where
     # it stopped: download again and let ffmpeg skip to that point.
     sent = 0
-    for attempt in range(3):
+    for attempt in range(0 if gone else 3):
         cmd = list(ffmpeg_cmd)
         if sent:
             cmd[cmd.index("-i"):cmd.index("-i")] = ["-ss", f"{sent / _MP3_BYTES_PER_SEC:.3f}"]
